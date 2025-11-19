@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Diario Alimentare App</title>
+<link rel="manifest" href="manifest.json">
+<style>
+  body { font-family: sans-serif; margin: 1rem; }
+  input, textarea, button, select { width: 100%; margin: .3rem 0; padding: .6rem; font-size: 1rem; }
+  .card { border: 1px solid #ccc; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+  .trigger { color: red; font-weight: bold; }
+</style>
+</head>
+<body>
+<h1>Diario Alimentare</h1>
+
+<div class="card">
+  <h2>Aggiungi pasto</h2>
+  <input id="alimento" placeholder="Alimento" />
+  <input id="quantita" placeholder="Quantità (opzionale)" />
+  <label>Bruciore?</label>
+  <select id="bruciore">
+    <option value="no">No</option>
+    <option value="si">Sì</option>
+  </select>
+  <textarea id="note" placeholder="Note"></textarea>
+  <button onclick="salvaPasto()">Salva</button>
+</div>
+
+<h2>Statistiche</h2>
+<div class="card" id="stats"></div>
+
+<h2>Diario</h2>
+<div id="diario"></div>
+
+<script>
+// --- SERVICE WORKER AUTO-CREATION FOR PWA ---
+const swCode = `self.addEventListener('install', e => { self.skipWaiting(); });
+self.addEventListener('activate', e => { clients.claim(); });
+self.addEventListener('fetch', e => { e.respondWith(fetch(e.request).catch(() => caches.match(e.request))); });`;
+
+const blob = new Blob([swCode], { type: 'text/javascript' });
+const swURL = URL.createObjectURL(blob);
+navigator.serviceWorker.register(swURL);
+
+// Manifest creation
+const manifest = {
+  name: "Diario Alimentare",
+  short_name: "Diario",
+  start_url: ".",
+  display: "standalone",
+  background_color: "#ffffff",
+  theme_color: "#ffffff",
+  icons: []
+};
+const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+const manifestURL = URL.createObjectURL(manifestBlob);
+document.querySelector('link[rel="manifest"]').setAttribute('href', manifestURL);
+
+// --- APP LOGIC ---
+function caricaDiario() {
+  const dati = JSON.parse(localStorage.getItem('diario') || '[]');
+  const box = document.getElementById('diario');
+  box.innerHTML = '';
+  dati.forEach(pasto => {
+    const div = document.createElement('div');
+    div.className = 'card';
+    div.innerHTML = `<strong>${pasto.alimento}</strong> (${pasto.quantita || 'n/d'})<br>
+    Bruciore: ${pasto.bruciore === 'si' ? '<span class="trigger">SI</span>' : 'no'}<br>
+    Note: ${pasto.note || ''}<br>
+    <small>${pasto.data}</small>`;
+    box.appendChild(div);
+  });
+  aggiornaStats();
+}
+
+function salvaPasto() {
+  const alimento = document.getElementById('alimento').value.trim();
+  if (!alimento) return alert('Inserisci un alimento');
+
+  const quantita = document.getElementById('quantita').value;
+  const bruciore = document.getElementById('bruciore').value;
+  const note = document.getElementById('note').value;
+
+  const pasto = {
+    alimento,
+    quantita,
+    bruciore,
+    note,
+    data: new Date().toLocaleString()
+  };
+
+  const dati = JSON.parse(localStorage.getItem('diario') || '[]');
+  dati.push(pasto);
+  localStorage.setItem('diario', JSON.stringify(dati));
+
+  document.getElementById('alimento').value = '';
+  document.getElementById('quantita').value = '';
+  document.getElementById('note').value = '';
+
+  caricaDiario();
+}
+
+function aggiornaStats() {
+  const dati = JSON.parse(localStorage.getItem('diario') || '[]');
+  const tot = dati.length;
+  const bruc = dati.filter(p => p.bruciore === 'si').length;
+  const percent = tot ? ((bruc / tot) * 100).toFixed(1) : 0;
+
+  document.getElementById('stats').innerHTML = `
+    <strong>Pasti registrati:</strong> ${tot}<br>
+    <strong>Episodi di bruciore:</strong> ${bruc}<br>
+    <strong>Percentuale:</strong> ${percent}%
+  `;
+}
+
+caricaDiario();
+</script>
+</body>
+</html>
